@@ -1,0 +1,19 @@
+{
+  "name": "adaclaude-windows-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private Windows agent that connects to AdaClaude Gateway and runs local Claude Code CLI tasks.",
+  "main": "agent.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node agent.js",
+    "check": "node --check agent.js"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.0"
+  }
+}
