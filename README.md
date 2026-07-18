@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AdaClaude-Gateway
 
 AdaClaude-Gateway is a minimal public Gateway plus private Windows Agent architecture for ListenAI AIFlow to call a local Windows Claude Code CLI without ngrok.
@@ -100,3 +101,6 @@ with:
 Authorization: Bearer <AIFLOW_API_TOKEN>
 Content-Type: application/json
 ```
+=======
+# lilAda_agent
+>>>>>>> ab3c5c9fe1707bdcd77b887c52750122c5c28e44
