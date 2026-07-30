@@ -9,7 +9,7 @@ const config = {
   port: readInt("PORT", 3000),
   aiFlowApiToken: requiredEnv("AIFLOW_API_TOKEN"),
   agentToken: requiredEnv("AGENT_TOKEN"),
-  deviceToken: process.env.DEVICE_TOKEN || "ada-listenai-2026-secret",
+  deviceToken: requiredEnv("DEVICE_TOKEN"),
   bodyLimit: process.env.BODY_LIMIT || "16kb",
   maxPromptChars: readInt("MAX_PROMPT_CHARS", 8000),
   maxPendingRequests: readInt("MAX_PENDING_REQUESTS", 2),

@@ -1,0 +1,109 @@
+================================================================================
+AdaClaude-Gateway: Mosquitto TLS 部署命令
+================================================================================
+从你的 Windows 终端逐段复制粘贴到 SSH 会话中执行。
+
+================================================================================
+STEP 1: 上传配置文件 (在你的 Windows 终端执行，不是在 SSH 里)
+================================================================================
+
+scp scripts/mqtt-tls.conf ubuntu@101.33.32.79:~/
+scp scripts/mosquitto-acl ubuntu@101.33.32.79:~/
+
+================================================================================
+STEP 2: SSH 登录服务器
+================================================================================
+
+ssh ubuntu@101.33.32.79
+
+================================================================================
+STEP 3: 部署 (以下全部在 SSH 中执行)
+================================================================================
+
+# ---- 3a. 检查 Let's Encrypt 证书是否存在 ----
+sudo ls -la /etc/letsencrypt/live/adamo-lab.xyz/
+sudo openssl x509 -in /etc/letsencrypt/live/adamo-lab.xyz/fullchain.pem -noout -dates
+
+# ---- 3b. 修复 cert 目录权限 (让 mosquitto 用户能读取) ----
+sudo chmod 755 /etc/letsencrypt/live /etc/letsencrypt/archive
+sudo chmod 755 /etc/letsencrypt/live/adamo-lab.xyz
+
+# ---- 3c. 安装 TLS 配置到 conf.d ----
+sudo cp ~/mqtt-tls.conf /etc/mosquitto/conf.d/mqtt-tls.conf
+sudo chmod 644 /etc/mosquitto/conf.d/mqtt-tls.conf
+
+# ---- 3d. 安装 ACL ----
+sudo cp ~/mosquitto-acl /etc/mosquitto/acl
+sudo chmod 640 /etc/mosquitto/acl
+sudo chown mosquitto:mosquitto /etc/mosquitto/acl
+
+# ---- 3e. 确保主配置 include conf.d ----
+if ! sudo grep -q "include_dir /etc/mosquitto/conf.d" /etc/mosquitto/mosquitto.conf; then
+    echo "" | sudo tee -a /etc/mosquitto/mosquitto.conf
+    echo "include_dir /etc/mosquitto/conf.d" | sudo tee -a /etc/mosquitto/mosquitto.conf
+    echo "[OK] Added include_dir"
+else
+    echo "[OK] include_dir already present"
+fi
+
+# ---- 3f. 创建 MQTT 用户 (如果尚未创建) ----
+# 清除旧密码文件重建
+sudo rm -f /etc/mosquitto/passwd
+sudo mosquitto_passwd -b /etc/mosquitto/passwd lilada_agent '<MQTT_AGENT_PASSWORD>'
+sudo mosquitto_passwd -b /etc/mosquitto/passwd lilada_robot '<MQTT_ROBOT_PASSWORD>'
+sudo chmod 640 /etc/mosquitto/passwd
+sudo chown mosquitto:mosquitto /etc/mosquitto/passwd
+echo "[OK] Users created: lilada_agent, lilada_robot"
+
+# ---- 3g. 验证配置语法 ----
+sudo mosquitto -c /etc/mosquitto/mosquitto.conf --daemon 2>&1
+sleep 1
+sudo pkill -f "mosquitto -c /etc/mosquitto/mosquitto.conf --daemon" 2>/dev/null
+echo "[OK] Config syntax check done"
+
+# ---- 3h. 重启 ----
+sudo systemctl restart mosquitto
+sleep 2
+
+================================================================================
+STEP 4: 验证 (SSH 中执行)
+================================================================================
+
+sudo systemctl status mosquitto --no-pager
+sudo ss -tulpn | grep mosquitto
+
+# 应该看到:
+# 0.0.0.0:1883  (原有)
+# 0.0.0.0:8883  (新增 TLS)
+
+# ---- 测试本地 TLS 连接 ----
+mosquitto_pub -t lilada/robot/cmd \
+  -h localhost -p 8883 \
+  -u lilada_agent -P '<MQTT_AGENT_PASSWORD>' \
+  --cafile /etc/letsencrypt/live/adamo-lab.xyz/fullchain.pem \
+  -m '{"action":"status"}' \
+  2>&1 && echo "[OK] TLS pub/sub works"
+
+================================================================================
+STEP 5: 腾讯云安全组
+================================================================================
+登录 https://console.cloud.tencent.com/ → 云服务器 → 安全组
+添加入站规则:
+  协议: TCP
+  端口: 8883
+  来源: 0.0.0.0/0
+  说明: MQTT TLS
+
+================================================================================
+STEP 6: 公网测试 (在你的 Windows 终端执行)
+================================================================================
+
+# 测试端口连通
+curl -sS --connect-timeout 5 telnet://adamo-lab.xyz:8883 && echo "Port OPEN" || echo "Port CLOSED"
+
+# 测试 MQTTS (需要 mosquitto-clients)
+mosquitto_pub -t lilada/robot/cmd \
+  -h adamo-lab.xyz -p 8883 \
+  -u lilada_agent -P '<MQTT_AGENT_PASSWORD>' \
+  -m '{"action":"status"}' \
+  2>&1 && echo "[OK] Public MQTTS works"
