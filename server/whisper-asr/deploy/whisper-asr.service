@@ -1,0 +1,24 @@
+[Unit]
+Description=AdaListen Whisper ASR Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=whisper-asr
+Group=whisper-asr
+WorkingDirectory=/opt/whisper-asr
+EnvironmentFile=/etc/whisper-asr.env
+ExecStart=/opt/whisper-asr/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001 --workers 1
+Restart=always
+RestartSec=5
+TimeoutStartSec=600
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/whisper-asr /var/cache/whisper-asr
+
+[Install]
+WantedBy=multi-user.target

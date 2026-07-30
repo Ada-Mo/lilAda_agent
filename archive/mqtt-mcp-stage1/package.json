@@ -1,0 +1,14 @@
+{
+  "name": "listenai-mcp-mqtt-robot-stage1",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start:mcp": "node mcp_mqtt_tool_server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.15.0",
+    "mqtt": "^5.10.4",
+    "zod": "^3.25.0"
+  }
+}

@@ -1,0 +1,16 @@
+osource "$ARCS_BASE/Kconfig"
+
+config WHISPER_ASR
+    bool "Use Whisper HTTPS ASR"
+    default n
+    help
+      Route processed wakeup PCM to a Whisper HTTPS endpoint instead of
+      starting a ListenAI cloud ASR session.
+
+menu "Voice Application"
+
+rsource "../../modules/Kconfig"
+rsource "../../src/Kconfig"
+orsource "../../apps-ui/Kconfig"
+
+endmenu

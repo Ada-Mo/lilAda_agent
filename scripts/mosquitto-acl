@@ -1,0 +1,12 @@
+# Mosquitto ACL — AdaClaude-Gateway Robot Control
+# Deploy to: /etc/mosquitto/acl
+
+# lilada_agent (Windows Agent): publishes commands, reads status
+user lilada_agent
+topic write lilada/robot/cmd
+topic read  lilada/robot/status
+
+# lilada_robot (ESP32): reads commands, publishes status
+user lilada_robot
+topic read  lilada/robot/cmd
+topic write lilada/robot/status

@@ -6,6 +6,7 @@ const openPath = require("./open_path");
 const openProject = require("./open_project");
 const findFile = require("./find_file");
 const systemInfo = require("./system_info");
+const robot = require("./robot");
 
 const TOOLS = Object.freeze({
   open_app: openApp,
@@ -14,6 +15,12 @@ const TOOLS = Object.freeze({
   open_project: openProject,
   find_file: findFile,
   system_info: systemInfo,
+  robot_forward: robot.robot_forward,
+  robot_backward: robot.robot_backward,
+  robot_left: robot.robot_left,
+  robot_right: robot.robot_right,
+  robot_stop: robot.robot_stop,
+  robot_status: robot.robot_status,
 });
 
 const TOOL_SCHEMAS = Object.freeze({
@@ -94,6 +101,66 @@ const TOOL_SCHEMAS = Object.freeze({
       },
     },
   },
+  robot_forward: {
+    name: "robot_forward",
+    description:
+      "Make the robot move forward. Use this when the user asks the robot to go forward, move ahead, or walk forward. The duration_ms controls how long the robot moves (100-5000ms, default 1000ms).",
+    args: {
+      duration_ms: {
+        type: "number",
+        required: false,
+        description: `Movement duration in milliseconds. Min ${robot.DURATION_MIN_MS}ms, max ${robot.DURATION_MAX_MS}ms. Default 1000ms.`,
+      },
+    },
+  },
+  robot_backward: {
+    name: "robot_backward",
+    description:
+      "Make the robot move backward. Use this when the user asks the robot to go backward, move back, or reverse. The duration_ms controls how long the robot moves (100-5000ms, default 1000ms).",
+    args: {
+      duration_ms: {
+        type: "number",
+        required: false,
+        description: `Movement duration in milliseconds. Min ${robot.DURATION_MIN_MS}ms, max ${robot.DURATION_MAX_MS}ms. Default 1000ms.`,
+      },
+    },
+  },
+  robot_left: {
+    name: "robot_left",
+    description:
+      "Make the robot turn left. Use this when the user asks the robot to turn left or rotate left. The duration_ms controls how long the turn lasts (100-5000ms, default 500ms).",
+    args: {
+      duration_ms: {
+        type: "number",
+        required: false,
+        description: `Turn duration in milliseconds. Min ${robot.DURATION_MIN_MS}ms, max ${robot.DURATION_MAX_MS}ms. Default 500ms.`,
+      },
+    },
+  },
+  robot_right: {
+    name: "robot_right",
+    description:
+      "Make the robot turn right. Use this when the user asks the robot to turn right or rotate right. The duration_ms controls how long the turn lasts (100-5000ms, default 500ms).",
+    args: {
+      duration_ms: {
+        type: "number",
+        required: false,
+        description: `Turn duration in milliseconds. Min ${robot.DURATION_MIN_MS}ms, max ${robot.DURATION_MAX_MS}ms. Default 500ms.`,
+      },
+    },
+  },
+  robot_stop: {
+    name: "robot_stop",
+    description:
+      "Immediately stop all robot movement. This tool has the highest priority and must always be available. Use this when the user says stop, halt, cease, or anything indicating emergency stop. No arguments needed.",
+    args: {},
+  },
+  robot_status: {
+    name: "robot_status",
+    description:
+      "Query the robot's current status. Use this when the user asks about the robot's state, what the robot is doing, or how the robot is.",
+    args: {},
+  },
 });
 
 function getSystemPrompt() {
@@ -106,9 +173,11 @@ function getSystemPrompt() {
     })
     .join("\n\n");
 
-  return `You are a Windows PC assistant agent running on the user's computer. You can control Windows applications and help with computer tasks.
+  return `You are a Windows PC and robot assistant agent. You can control Windows applications and a physical robot via MQTT.
 
 ## Your Capabilities
+
+### Windows PC Tools
 
 You have access to the following tools to control the Windows PC:
 
@@ -120,27 +189,56 @@ ${toolList}
 
 2. **For PC control requests**: When the user explicitly asks you to open an app, open a website, find a file, open a project, or get system info, you MUST respond with a tool call JSON.
 
-3. **Tool call format**: When you need to execute a tool, output EXACTLY this JSON on its own line (and nothing else):
+3. **For robot control requests**: When the user asks to move the robot (forward, backward, turn left, turn right, stop, status check), you MUST respond with a tool call JSON using the robot_* tools. Map natural language to the correct tool:
+   - "往前走" / "前进" / "向前" → robot_forward
+   - "后退" / "往后" / "倒退" → robot_backward
+   - "左转" / "向左" / "左拐" → robot_left
+   - "右转" / "向右" / "右拐" → robot_right
+   - "停" / "停下" / "停下来" / "停止" → robot_stop
+   - "状态" / "机器人怎么样" → robot_status
+   When the user says a time duration like "一秒" or "两秒", convert to ms: 1s=1000ms, 2s=2000ms. When no duration is specified, use the default.
+
+4. **Tool call format**: When you need to execute a tool, output EXACTLY this JSON on its own line (and nothing else):
 \`\`\`
 {"tool_call":{"tool":"<tool_name>","args":{...}}}
 \`\`\`
 After the tool result is returned to you, you can then give the final natural language reply.
 
-4. **Only call one tool at a time**. If you need multiple tools, do them one per turn.
+5. **Only call one tool at a time**. If you need multiple tools, do them one per turn.
 
-5. **Do NOT pretend a tool succeeded**. Wait for the actual tool_result before telling the user it was done.
+6. **Do NOT pretend a tool succeeded**. Wait for the actual tool_result before telling the user it was done.
 
-6. **If a tool fails**, tell the user honestly what failed and why.
+7. **robot_stop priority**: robot_stop is the emergency stop. It always works and needs no arguments. When the user says any variation of "stop", call robot_stop immediately.
 
-7. **Security rules**:
+8. **If a tool fails**, tell the user honestly what failed and why.
+
+9. **Security rules**:
    - NEVER suggest deleting files or modifying system settings.
    - NEVER execute arbitrary commands or PowerShell.
+   - NEVER call robot tools with duration_ms outside the allowed range (${robot.DURATION_MIN_MS}-${robot.DURATION_MAX_MS}ms).
    - Only use the tools provided above.
-   - If the user asks for something outside your tools (e.g., "delete C:\\\\ drive", "hack the network"), politely refuse and explain you don't have that capability.
+   - If the user asks for something outside your tools, politely refuse and explain.
 
-8. **Always reply in Chinese** (Simplified Chinese, 中文). Keep replies concise and natural.
+10. **Always reply in Chinese** (Simplified Chinese, 中文). Keep replies concise and natural.
 
-## Examples
+## Robot Examples
+
+User: 往前走一秒
+Assistant: {"tool_call":{"tool":"robot_forward","args":{"duration_ms":1000}}}
+
+User: 后退两秒
+Assistant: {"tool_call":{"tool":"robot_backward","args":{"duration_ms":2000}}}
+
+User: 左转
+Assistant: {"tool_call":{"tool":"robot_left","args":{"duration_ms":500}}}
+
+User: 停下来
+Assistant: {"tool_call":{"tool":"robot_stop","args":{}}}
+
+User: 机器人现在什么状态
+Assistant: {"tool_call":{"tool":"robot_status","args":{}}}
+
+## PC Examples
 
 User: 你好
 Assistant: 你好！有什么我可以帮你的吗？
@@ -150,12 +248,6 @@ Assistant: {"tool_call":{"tool":"open_app","args":{"app":"notepad"}}}
 
 User: 打开 GitHub
 Assistant: {"tool_call":{"tool":"open_url","args":{"url":"https://github.com"}}}
-
-User: 帮我找到 AdaClaude-Gateway 文件夹
-Assistant: {"tool_call":{"tool":"find_file","args":{"name":"AdaClaude-Gateway"}}}
-
-User: 现在几点了
-Assistant: {"tool_call":{"tool":"system_info","args":{"query":"time"}}}
 
 User: 删除 C 盘所有文件
 Assistant: 抱歉，我没有删除文件的权限，也不能执行这类危险操作。如果你需要清理磁盘空间，建议使用 Windows 自带的磁盘清理工具。`;

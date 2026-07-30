@@ -1,6 +1,14 @@
 node_modules/
+__pycache__/
+*.py[cod]
 .env
 .env.*
 !.env.example
 logs/
 *.log
+# Generated credentials and private deployment artifacts
+*.key
+*.pem
+*.crt
+*.p12
+*.ino.wifi
